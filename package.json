@@ -1,6 +1,6 @@
 {
   "name": "graphify-pi",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pi extension and skill package that makes graphify knowledge graphs always-on during coding sessions.",
   "keywords": [
     "pi-package",
@@ -10,6 +10,14 @@
     "knowledge-graph"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juhas96/graphify-pi.git"
+  },
+  "bugs": {
+    "url": "https://github.com/juhas96/graphify-pi/issues"
+  },
+  "homepage": "https://github.com/juhas96/graphify-pi#readme",
   "type": "module",
   "files": [
     "extensions",
