@@ -36,6 +36,12 @@ function refreshGraphState(cwd: string): GraphState {
   return { hasGraph, hasReport, hasWiki, reportPath, wikiPath, graphPath };
 }
 
+function getPrimaryArtifact(graph: GraphState): string {
+  if (graph.hasWiki) return WIKI_REL;
+  if (graph.hasReport) return REPORT_REL;
+  return GRAPH_REL;
+}
+
 function normalizeToolPath(value?: string): string {
   if (!value) return "";
   return value.startsWith("@") ? value.slice(1) : value;
@@ -88,9 +94,11 @@ function prependReminder(
 export default function graphifyPiExtension(pi: ExtensionAPI) {
   let graph = refreshGraphState(process.cwd());
   let remindedThisTurn = false;
+  let graphInspectedThisTurn = false;
+  let followUpGuidedThisTurn = false;
 
   const buildReminder = () => {
-    const target = graph.hasWiki ? WIKI_REL : REPORT_REL;
+    const target = getPrimaryArtifact(graph);
     return `graphify: Knowledge graph exists. Read ${target} for god nodes and community structure before searching raw files.`;
   };
 
@@ -99,7 +107,8 @@ export default function graphifyPiExtension(pi: ExtensionAPI) {
     remindedThisTurn = false;
 
     if (graph.hasGraph) {
-      ctx.ui.setStatus("graphify", `graphify active · ${graph.hasWiki ? "wiki + report" : "report"} available`);
+      const availability = graph.hasWiki ? "wiki + report" : graph.hasReport ? "report" : "graph";
+      ctx.ui.setStatus("graphify", `graphify active · ${availability} available`);
     } else {
       ctx.ui.setStatus("graphify", undefined);
     }
@@ -107,21 +116,28 @@ export default function graphifyPiExtension(pi: ExtensionAPI) {
 
   pi.on("turn_start", async () => {
     remindedThisTurn = false;
+    graphInspectedThisTurn = false;
+    followUpGuidedThisTurn = false;
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
     graph = refreshGraphState(ctx.cwd);
     if (!graph.hasGraph) return;
 
+    const primaryArtifact = getPrimaryArtifact(graph);
     const extra = [
       "## graphify",
       "",
       `This project has a graphify knowledge graph at ${GRAPH_DIR}/.`,
       "",
       "Rules:",
-      `- Before answering architecture or codebase questions, read ${REPORT_REL} for god nodes and community structure.`,
+      `- Before answering architecture or codebase questions, read ${primaryArtifact} first.`,
       `- If ${WIKI_REL} exists, navigate it instead of reading raw files when it is sufficient.`,
+      `- If ${REPORT_REL} exists, use it for god nodes and community structure.`,
       "- Prefer the graph summary before broad file searches.",
+      "- If the task asks for the next implementation file, debugging follow-up, or code confirmation, use the graph artifact to choose one targeted raw file and read it before answering.",
+      "- Never invent a source path from a component name. If the graph artifact gives an exact path, use that exact path. If it does not, do one narrow lookup to find the existing path and then read it before answering.",
+      "- After you have inspected a graph artifact this turn, do not go back and re-orient with broad raw searches unless the graph artifacts were insufficient.",
     ].join("\n");
 
     return {
@@ -131,8 +147,26 @@ export default function graphifyPiExtension(pi: ExtensionAPI) {
 
   pi.on("tool_result", async (event, ctx) => {
     graph = refreshGraphState(ctx.cwd);
-    if (!graph.hasGraph || remindedThisTurn) return;
-    if (!shouldRemind(event.toolName, event.input as Record<string, any> | undefined)) return;
+    if (!graph.hasGraph) return;
+
+    const input = event.input as Record<string, any> | undefined;
+    const graphArtifactRead = event.toolName === "read" && isGraphArtifactPath(input?.path);
+
+    if (graphArtifactRead) {
+      graphInspectedThisTurn = true;
+      if (followUpGuidedThisTurn) return;
+      followUpGuidedThisTurn = true;
+
+      return {
+        content: prependReminder(
+          event.content as Array<{ type: string; text?: string }>,
+          "graphify: Graph artifact inspected. If the task asks for implementation confirmation, the next file to debug, or code ownership, now read one targeted raw file chosen from the graph before answering. Use an exact path from the graph when available; otherwise do one narrow lookup for the real path. Avoid broad raw searches and do not invent file paths from component names.",
+        ),
+      };
+    }
+
+    if (graphInspectedThisTurn || remindedThisTurn) return;
+    if (!shouldRemind(event.toolName, input)) return;
 
     const reminder = buildReminder();
     remindedThisTurn = true;

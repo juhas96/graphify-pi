@@ -1,6 +1,6 @@
 {
   "name": "graphify-pi",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Pi extension and skill package that makes graphify knowledge graphs always-on during coding sessions.",
   "keywords": [
     "pi-package",
@@ -32,13 +32,27 @@
     "access": "public"
   },
   "scripts": {
+    "evals": "node --test --experimental-strip-types evals/*.test.ts",
+    "evals:live": "node --experimental-strip-types evals/run-live.ts",
+    "evals:live:dry": "node --experimental-strip-types evals/run-live.ts --dry-run",
+    "evals:judge": "node --experimental-strip-types evals/run-judge.ts",
+    "evals:judge:dry": "node --experimental-strip-types evals/run-judge.ts --dry-run",
+    "evals:report": "node --experimental-strip-types evals/render-report.ts",
+    "evals:full": "npm run evals && npm run evals:live && npm run evals:judge && npm run evals:report",
     "pack:check": "npm pack --dry-run"
   },
   "peerDependencies": {
     "@mariozechner/pi-coding-agent": "*"
   },
+  "devDependencies": {
+    "@mariozechner/pi-coding-agent": "0.68.1"
+  },
   "pi": {
-    "extensions": ["./extensions"],
-    "skills": ["./skills"]
+    "extensions": [
+      "./extensions"
+    ],
+    "skills": [
+      "./skills"
+    ]
   }
 }

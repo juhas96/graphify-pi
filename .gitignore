@@ -23,6 +23,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Eval outputs
+evals/results/
+
 # Editor / OS clutter
 .DS_Store
 .vscode/
@@ -39,3 +42,4 @@ upstream-graphify/
 
 # Local agent/workflow state
 .oh-my-opencode-pi-workflow.json
+.oh-my-opencode-pi-stats.json
