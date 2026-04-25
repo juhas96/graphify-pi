@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "graphify_pi",
+  "project_id": "0ac1c460-92fd-4543-be31-f4bc1b0121ea"
+}

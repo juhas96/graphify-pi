@@ -43,3 +43,8 @@ upstream-graphify/
 # Local agent/workflow state
 .oh-my-opencode-pi-workflow.json
 .oh-my-opencode-pi-stats.json
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
