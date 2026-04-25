@@ -1,6 +1,6 @@
 {
   "name": "graphify-pi",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Pi extension and skill package that makes graphify knowledge graphs always-on during coding sessions.",
   "keywords": [
     "pi-package",
@@ -22,6 +22,7 @@
   "files": [
     "extensions",
     "skills",
+    "docs",
     "README.md",
     "LICENSE"
   ],

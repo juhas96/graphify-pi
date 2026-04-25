@@ -267,18 +267,32 @@ function printHumanSummary(judgments: JudgeResult[]) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  const rubric = fs.readFileSync(rubricPath, "utf8");
+  const scenarios = loadScenarios();
+
   if (!fs.existsSync(options.input)) {
+    if (options.dryRun) {
+      const payload = {
+        ok: true,
+        input: options.input,
+        inputExists: false,
+        rubricBytes: rubric.length,
+        scenarios: [...scenarios.keys()],
+      };
+      if (options.json) console.log(JSON.stringify(payload, null, 2));
+      else console.log(`Validated judge runner config for ${scenarios.size} scenario(s); no live input found at ${options.input}.`);
+      return;
+    }
     throw new Error(`Input live eval file not found: ${options.input}`);
   }
 
-  const rubric = fs.readFileSync(rubricPath, "utf8");
   const liveSummary = loadLiveSummary(options.input);
-  const scenarios = loadScenarios();
 
   if (options.dryRun) {
     const payload = {
       ok: true,
       input: options.input,
+      inputExists: true,
       liveCases: liveSummary.results.map((result) => result.id),
       missingScenarios: liveSummary.results.filter((result) => !scenarios.has(result.id)).map((result) => result.id),
     };

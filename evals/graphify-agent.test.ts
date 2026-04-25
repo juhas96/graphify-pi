@@ -11,8 +11,9 @@ type Handler = (event: any, ctx: any) => any | Promise<any>;
 const REPORT_REL = path.join("graphify-out", "GRAPH_REPORT.md");
 const WIKI_REL = path.join("graphify-out", "wiki", "index.md");
 const GRAPH_REL = path.join("graphify-out", "graph.json");
+const NEEDS_UPDATE_REL = path.join("graphify-out", "needs_update");
 
-function makeProject(options: { report?: boolean; wiki?: boolean; graph?: boolean } = {}) {
+function makeProject(options: { report?: boolean; wiki?: boolean; graph?: boolean; needsUpdate?: boolean } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "graphify-pi-eval-"));
 
   if (options.report) {
@@ -33,24 +34,46 @@ function makeProject(options: { report?: boolean; wiki?: boolean; graph?: boolea
     fs.writeFileSync(graphPath, "{}\n");
   }
 
+  if (options.needsUpdate) {
+    const needsUpdatePath = path.join(dir, NEEDS_UPDATE_REL);
+    fs.mkdirSync(path.dirname(needsUpdatePath), { recursive: true });
+    fs.writeFileSync(needsUpdatePath, "non-code files changed\n");
+  }
+
   return dir;
 }
 
 function mountExtension(cwd: string) {
   const handlers = new Map<string, Handler>();
+  const commands = new Map<string, any>();
   const statusUpdates: Array<{ key: string; value: string | undefined }> = [];
+  const notifications: Array<{ message: string; level: string }> = [];
+  const sentMessages: Array<{ message: string; options?: any }> = [];
 
   graphifyPiExtension({
     on(name: string, handler: Handler) {
       handlers.set(name, handler);
     },
+    registerCommand(name: string, command: any) {
+      commands.set(name, command);
+    },
+    sendUserMessage(message: string, options?: any) {
+      sentMessages.push({ message, options });
+    },
   } as any);
 
   const ctx = {
     cwd,
+    idle: true,
+    isIdle() {
+      return this.idle;
+    },
     ui: {
       setStatus(key: string, value: string | undefined) {
         statusUpdates.push({ key, value });
+      },
+      notify(message: string, level: string) {
+        notifications.push({ message, level });
       },
     },
   };
@@ -61,7 +84,13 @@ function mountExtension(cwd: string) {
     return handler(event, ctx);
   }
 
-  return { call, statusUpdates };
+  async function command(name: string, args = "") {
+    const registered = commands.get(name);
+    assert.ok(registered, `expected ${name} command to be registered`);
+    return registered.handler(args, ctx);
+  }
+
+  return { call, command, commands, statusUpdates, notifications, sentMessages, ctx };
 }
 
 test("agent eval: injects graphify guidance into the system prompt when a report exists", async () => {
@@ -74,6 +103,10 @@ test("agent eval: injects graphify guidance into the system prompt when a report
   assert.match(result.systemPrompt, /This project has a graphify knowledge graph at graphify-out\//);
   assert.match(result.systemPrompt, /read graphify-out\/GRAPH_REPORT\.md/i);
   assert.match(result.systemPrompt, /Prefer the graph summary before broad file searches\./);
+  assert.match(result.systemPrompt, /graphify query/);
+  assert.match(result.systemPrompt, /graphify path/);
+  assert.match(result.systemPrompt, /graphify explain/);
+  assert.match(result.systemPrompt, /graphify update \./);
 });
 
 test("agent eval: reminds on raw file reads and points the agent at GRAPH_REPORT first", async () => {
@@ -224,5 +257,86 @@ test("agent eval: session status shows graphify availability", async () => {
   assert.deepEqual(statusUpdates.at(-1), {
     key: "graphify",
     value: "graphify active · wiki + report available",
+  });
+});
+
+test("agent eval: needs_update marks the graph stale in prompt, status, and reminders", async () => {
+  const cwd = makeProject({ report: true, graph: true, needsUpdate: true });
+  const { call, statusUpdates } = mountExtension(cwd);
+
+  const promptResult = await call("before_agent_start", { systemPrompt: "BASE" });
+  await call("session_start");
+  await call("turn_start");
+  const reminderResult = await call("tool_result", {
+    toolName: "read",
+    input: { path: "src/index.ts" },
+    content: [{ type: "text", text: "raw" }],
+  });
+
+  assert.match(promptResult.systemPrompt, /needs_update/);
+  assert.match(promptResult.systemPrompt, /graphify update \./);
+  assert.deepEqual(statusUpdates.at(-1), {
+    key: "graphify",
+    value: "graphify active · report available · update recommended",
+  });
+  assert.match(reminderResult.content[0].text, /Graph may be stale/);
+  assert.match(reminderResult.content[0].text, /graphify update \./);
+});
+
+test("agent eval: code edits mark graph stale and graphify update clears the status", async () => {
+  const cwd = makeProject({ report: true, graph: true });
+  const { call, statusUpdates } = mountExtension(cwd);
+
+  await call("session_start");
+  await call("turn_start");
+  const editResult = await call("tool_result", {
+    toolName: "edit",
+    input: { path: "src/router.ts" },
+    content: [{ type: "text", text: "edited" }],
+  });
+
+  assert.ok(editResult?.content);
+  assert.match(editResult.content[0].text, /Code changed while a knowledge graph exists/);
+  assert.deepEqual(statusUpdates.at(-1), {
+    key: "graphify",
+    value: "graphify active · report available · update recommended",
+  });
+
+  await call("tool_result", {
+    toolName: "bash",
+    input: { command: "graphify update ." },
+    content: [{ type: "text", text: "updated" }],
+  });
+
+  assert.deepEqual(statusUpdates.at(-1), {
+    key: "graphify",
+    value: "graphify active · report available",
+  });
+});
+
+test("agent eval: registers a native /graphify command that delegates to the skill", async () => {
+  const cwd = makeProject({ report: true });
+  const { command, sentMessages } = mountExtension(cwd);
+
+  await command("graphify", "query auth flow");
+
+  assert.equal(sentMessages.length, 1);
+  assert.match(sentMessages[0].message, /Use the graphify skill now/);
+  assert.match(sentMessages[0].message, /query auth flow/);
+});
+
+test("agent eval: busy /graphify command queues a follow-up", async () => {
+  const cwd = makeProject({ report: true });
+  const { command, sentMessages, notifications, ctx } = mountExtension(cwd);
+  ctx.idle = false;
+
+  await command("graphify", "update .");
+
+  assert.equal(sentMessages.length, 1);
+  assert.deepEqual(sentMessages[0].options, { deliverAs: "followUp" });
+  assert.match(sentMessages[0].message, /update \./);
+  assert.deepEqual(notifications.at(-1), {
+    message: "Queued /graphify request as a follow-up",
+    level: "info",
   });
 });
