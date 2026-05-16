@@ -7,67 +7,89 @@ description: Build, update, query, and navigate graphify knowledge graphs in pi.
 
 Use graphify from pi to build and navigate persistent project knowledge graphs.
 
-Graphify upstream target for this skill: `safishamsi/graphify` v0.5.x. The Python package is `graphifyy`; the CLI is `graphify`.
+Graphify upstream target for this skill: `safishamsi/graphify` v0.8.x. The Python package is `graphifyy`; the CLI is `graphify`.
 
 ## Pi-specific behavior
 
 This package includes a pi extension that makes graphify semi-always-on:
 
 - if `graphify-out/GRAPH_REPORT.md` exists, pi is reminded to consult it before broad raw search
-- if `graphify-out/wiki/index.md` exists, prefer the wiki for agent-crawlable navigation
 - if only `graphify-out/graph.json` exists, use it as the fallback map
 - `/graphify ...` is registered as a pi command that delegates to this skill workflow
 - if `graphify-out/needs_update` exists or code files changed during the session, update guidance should recommend `graphify update .`
 
 When working on architecture/codebase questions in a project that already has graphify output, read these first:
 
-1. `graphify-out/wiki/index.md` if present and sufficient
-2. `graphify-out/GRAPH_REPORT.md`
-3. `graphify-out/graph.json` only when wiki/report are absent or a deeper graph-level inspection is needed
+1. `graphify-out/wiki/index.md` if present (agent-crawlable wiki)
+2. `graphify-out/GRAPH_REPORT.md` (god nodes, communities, suggested questions)
+3. `graphify-out/graph.json` only when a deeper graph-level inspection is needed
+4. Prefer `graphify query`, `graphify path`, or `graphify explain` over broad raw grep
 
 ## Command map
 
+### Build & update
+
 ```bash
-graphify .                                      # build graph for current directory
-graphify ./raw                                 # build graph for a target folder
-graphify https://github.com/owner/repo          # clone a public GitHub repo and graph it
-graphify https://github.com/owner/repo --branch main
-graphify . --mode deep                         # richer inferred semantic edges
-graphify update .                              # safe incremental update after edits
-graphify . --update                            # skill-compatible update flag
-graphify cluster-only                          # recluster existing graph
-graphify . --cluster-only
-graphify . --directed                          # preserve edge direction in graph.json
-graphify . --wiki                              # write graphify-out/wiki/
-graphify . --obsidian --obsidian-dir ~/vaults/project
-graphify . --svg                               # write graph.svg
-graphify . --graphml                           # write graph.graphml
-graphify . --neo4j                             # write cypher.txt
-graphify . --neo4j-push bolt://localhost:7687
-graphify . --mcp                               # start MCP stdio server when supported
-graphify add https://example.com/post          # fetch URL into corpus and update
-graphify add https://example.com/post --author "Name" --contributor "You"
-graphify query "show the auth flow" --graph graphify-out/graph.json
-graphify query "what connects DigestAuth to Response?" --dfs --budget 1500
-graphify path "AuthModule" "Database" --graph graphify-out/graph.json
-graphify explain "SwinTransformer" --graph graphify-out/graph.json
-graphify watch .                               # or: python3 -m graphify.watch . --debounce 3
-graphify hook install                          # post-commit/post-checkout graph refresh
-graphify hook status
-graphify merge-graphs repo1/graphify-out/graph.json repo2/graphify-out/graph.json --out graphify-out/cross-repo-graph.json
+graphify update .                              # Safe incremental update after code edits (AST-only, no LLM needed)
+graphify cluster-only .                        # Recluster existing graph and regenerate report
+graphify extract <path>                        # Full extraction: AST + semantic LLM pass
+  --backend openai                             #   OpenAI-compatible API (OpenRouter, etc.)
+  --model <model>                              #   Model to use for semantic pass
+  --no-cluster                                 #   Skip clustering, write raw extraction
+graphify export wiki                           # Generate agent-crawlable wiki (index.md + articles)
+graphify export obsidian                       # Export as Obsidian vault
+graphify export svg                            # Export graph as SVG
+graphify export graphml                        # Export as GraphML (Gephi, yEd)
+graphify export neo4j                          # Export Cypher for Neo4j
+```
+
+### Query & navigate
+
+```bash
+graphify query "show the auth flow"            # BFS traversal of graph.json
+  --dfs                                        #   Use depth-first instead of breadth-first
+  --budget 1500                                #   Cap output at N tokens (default 2000)
+graphify path "AuthModule" "Database"          # Shortest path between two nodes
+graphify explain "SwinTransformer"             # Node + neighbors explanation
+graphify tree                                  # Collapsible D3 tree HTML output
+```
+
+### Corpus management
+
+```bash
+graphify add https://example.com/post          # Fetch URL into corpus and update graph
+  --author "Name"                              #   Tag the author
+  --contributor "You"                          #   Tag who added it
+graphify clone https://github.com/owner/repo   # Clone GitHub repo and graph it
+graphify merge-graphs repo1/graph.json repo2/graph.json --out graphify-out/merged-graph.json
+```
+
+### Watch & hooks
+
+```bash
+graphify watch .                               # Auto-rebuild on file changes
+graphify hook install                          # post-commit/post-checkout git hooks
+graphify hook status                           # Check if hooks are installed
+graphify hook uninstall                        # Remove hooks
+```
+
+### Utilities
+
+```bash
+graphify check-update <path>                   # Check if semantic re-extraction is pending (cron-safe)
 ```
 
 ## Standard workflows
 
 ### 1. Existing graph: answer graph-first
 
-1. Check for `graphify-out/wiki/index.md`, `GRAPH_REPORT.md`, and `graph.json`.
-2. Read the best graph artifact before raw grep/find.
+1. Check for `graphify-out/GRAPH_REPORT.md` and `graphify-out/graph.json`.
+2. Read `GRAPH_REPORT.md` first for structure, god nodes, and communities.
 3. Use graph edges to choose targeted raw files only when implementation confirmation is needed.
 4. For cross-module relationship questions, prefer:
-   - `graphify query "QUESTION" --graph graphify-out/graph.json`
-   - `graphify path "A" "B" --graph graphify-out/graph.json`
-   - `graphify explain "NODE" --graph graphify-out/graph.json`
+   - `graphify query "QUESTION"`
+   - `graphify path "A" "B"`
+   - `graphify explain "NODE"`
 5. If the graph lacks enough information, say so; do not invent nodes, edges, or source paths.
 
 ### 2. Fresh build
@@ -75,8 +97,10 @@ graphify merge-graphs repo1/graphify-out/graph.json repo2/graphify-out/graph.jso
 Use this when no `graphify-out/` exists or the user explicitly asks to build a graph.
 
 ```bash
-graphify .
+graphify update .
 ```
+
+This does an AST-only pass (no LLM cost). It extracts code structure, imports, function calls, and writes `graph.json`, `GRAPH_REPORT.md`, and `graph.html`.
 
 For a large or risky corpus, first inspect scope cheaply:
 
@@ -89,13 +113,31 @@ If the corpus is huge, ask which subfolder to graph instead of running an expens
 
 After the build, read `graphify-out/GRAPH_REPORT.md` and summarize only:
 
-- God Nodes
-- Surprising Connections
+- God Nodes (highest-degree concepts)
+- Surprising Connections (cross-module edges)
 - Suggested Questions
 
 Do not dump the whole report unless asked.
 
-### 3. Update after code or corpus changes
+### 3. Semantic enrichment (optional, uses LLM)
+
+For richer inferred relationships beyond AST structure, run a semantic pass:
+
+```bash
+# Using pi's auth key for OpenAI-compatible providers (OpenRouter, etc.)
+# The extension automatically reads the key from pi's auth storage
+graphify extract . --backend openai --model <model-name>
+```
+
+The semantic pass adds INFERRED edges between related concepts, enriches doc/comment understanding, and improves query results. It uses the extraction backend you configure (OpenAI-compatible, Claude, Gemini, etc.).
+
+To check if a semantic pass is pending due to doc/image changes:
+
+```bash
+graphify check-update .
+```
+
+### 4. Update after code changes
 
 If code files changed during the session or `graphify-out/needs_update` exists:
 
@@ -103,31 +145,33 @@ If code files changed during the session or `graphify-out/needs_update` exists:
 graphify update .
 ```
 
-Use update instead of a full rebuild when a graph already exists. `graphify update .` is the latest upstream shorthand for the safe AST/incremental path; `graphify . --update` remains acceptable when matching older skill docs.
+Use `update` instead of a full rebuild when a graph already exists. It's safe, incremental, and costs zero LLM tokens for code changes.
 
-For clustering-only changes:
+For clustering-only changes (no code structure changed, just want different communities):
 
 ```bash
-graphify cluster-only
-# or
-graphify . --cluster-only
+graphify cluster-only .
 ```
 
-### 4. Query, path, and explain
+### 5. Query, path, and explain
 
 Use graph queries when the user asks how concepts relate, where a flow crosses modules, or why a component exists.
 
 ```bash
-graphify query "show the auth flow" --graph graphify-out/graph.json
-graphify path "AuthModule" "Database" --graph graphify-out/graph.json
-graphify explain "DigestAuth" --graph graphify-out/graph.json
+graphify query "show the auth flow"
+graphify path "AuthModule" "Database"
+graphify explain "DigestAuth"
 ```
 
 Answer from the returned subgraph. Cite source files/locations from the query output when present.
 
-### 5. GitHub clone and cross-repo graphs
+For deeper exploration:
 
-Upstream v0.5 adds direct GitHub cloning:
+```bash
+graphify query "what connects auth to the database?" --dfs --budget 1500
+```
+
+### 6. GitHub clone and cross-repo graphs
 
 ```bash
 graphify clone https://github.com/owner/repo
@@ -141,8 +185,8 @@ For multiple repos:
 ```bash
 graphify clone https://github.com/owner/repo-a
 graphify clone https://github.com/owner/repo-b
-graphify ~/.graphify/repos/owner/repo-a
-graphify ~/.graphify/repos/owner/repo-b
+graphify update ~/.graphify/repos/owner/repo-a
+graphify update ~/.graphify/repos/owner/repo-b
 graphify merge-graphs \
   ~/.graphify/repos/owner/repo-a/graphify-out/graph.json \
   ~/.graphify/repos/owner/repo-b/graphify-out/graph.json \
@@ -151,15 +195,15 @@ graphify merge-graphs \
 
 Merged nodes carry repo metadata so answers can distinguish origins.
 
-### 6. Add URLs or media
+### 7. Add URLs or media
 
 ```bash
 graphify add https://arxiv.org/abs/1706.03762
 graphify add https://example.com/article --author "Author" --contributor "Your Name"
-graphify add https://youtube.com/watch?v=...   # requires graphifyy video extras when transcription is needed
+graphify add https://youtube.com/watch?v=...   # requires graphifyy video extras
 ```
 
-Video/audio transcription requires upstream optional dependencies, usually:
+Video/audio transcription requires upstream optional dependencies:
 
 ```bash
 pip install 'graphifyy[video]'
@@ -167,25 +211,19 @@ pip install 'graphifyy[video]'
 
 Office/PDF extras may similarly require upstream extras. If a command reports a missing optional dependency, tell the user the exact install hint.
 
-### 7. MCP graph access
+### 8. MCP graph access
 
-For repeated structured graph queries, prefer MCP instead of pasting all of `graph.json` into context.
+For repeated structured graph queries in a single session:
 
 ```bash
 python -m graphify.serve graphify-out/graph.json
 ```
 
-The upstream MCP server exposes tools such as `query_graph`, `get_node`, `get_neighbors`, `get_community`, `god_nodes`, `graph_stats`, and `shortest_path`.
+The upstream MCP server exposes tools: `query_graph`, `get_node`, `get_neighbors`, `get_community`, `god_nodes`, `graph_stats`, `shortest_path`.
 
-Use MCP when:
+Use MCP when you'll ask many graph questions. Use CLI `graphify query/path/explain` for single focused answers.
 
-- the user will ask many graph questions in one session
-- `graph.json` is too large to read directly
-- tool-level node/edge lookup is more reliable than text search
-
-Use CLI `graphify query/path/explain` when a single focused answer is enough.
-
-### 8. Watch and git hooks
+### 9. Watch and git hooks
 
 For long agentic edit sessions:
 
@@ -193,7 +231,7 @@ For long agentic edit sessions:
 graphify watch .
 ```
 
-Code changes can rebuild graph artifacts automatically. Non-code/docs/media changes may write `graphify-out/needs_update`, after which you should run a manual update.
+Code changes rebuild graph artifacts automatically. Non-code/docs/media changes write `graphify-out/needs_update`, after which you run a manual `graphify update .`.
 
 For commit-based refresh:
 
@@ -203,10 +241,24 @@ graphify hook status
 graphify hook uninstall
 ```
 
+## Verifying the graph
+
+After build or update, check the graph is usable:
+
+```bash
+graphify query "summary"
+```
+
+Should return god nodes and community structure. If it returns nothing meaningful, the graph may need a rebuild with `--force`:
+
+```bash
+GRAPHIFY_FORCE=1 graphify update .
+```
+
 ## Safety and honesty rules
 
 - Do not read or paste all of `graph.json` unless it is small and necessary.
-- Prefer wiki/report/query output over broad raw grep.
+- Prefer `GRAPH_REPORT.md` and query output over broad raw grep.
 - Never invent edges, source paths, or ownership from labels alone.
 - If a graph artifact gives an exact path, use that exact path.
 - If no exact path is present, do one narrow lookup and then read the real file.
@@ -217,15 +269,15 @@ graphify hook uninstall
 
 After build/update:
 
-- “I built/updated the graph at `graphify-out/`.”
-- “I read `graphify-out/GRAPH_REPORT.md`.”
-- “Top god nodes: ...”
-- “Surprising connections: ...”
-- “Suggested follow-up questions: ...”
+- "I built/updated the graph at `graphify-out/`."
+- "I read `graphify-out/GRAPH_REPORT.md`."
+- "Top god nodes: ..."
+- "Surprising connections: ..."
+- "Suggested follow-up questions: ..."
 
 After query/path/explain:
 
-- “I queried `graphify-out/graph.json` with `graphify query ...`.”
-- “Relevant nodes/edges: ...”
-- “Source files cited by the graph: ...”
-- “Confidence caveat: EXTRACTED vs INFERRED/AMBIGUOUS where relevant.”
+- "I queried the graph with `graphify query ...`."
+- "Relevant nodes/edges: ..."
+- "Source files cited by the graph: ..."
+- "Confidence caveat: EXTRACTED vs INFERRED/AMBIGUOUS where relevant."
