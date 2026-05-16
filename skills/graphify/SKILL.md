@@ -31,13 +31,17 @@ When working on architecture/codebase questions in a project that already has gr
 
 ```bash
 graphify update .                              # Safe incremental update after code edits (AST-only, no LLM needed)
+  GRAPHIFY_FORCE=1 graphify update .            # Force rebuild after refactors that delete code
+  --no-cluster                                 #   Skip clustering, write raw extraction only
 graphify cluster-only .                        # Recluster existing graph and regenerate report
 graphify extract <path>                        # Full extraction: AST + semantic LLM pass
   --backend openai                             #   OpenAI-compatible API (OpenRouter, etc.)
   --model <model>                              #   Model to use for semantic pass
   --no-cluster                                 #   Skip clustering, write raw extraction
 graphify export wiki                           # Generate agent-crawlable wiki (index.md + articles)
+graphify export callflow-html                  # Mermaid architecture/call-flow diagrams
 graphify export obsidian                       # Export as Obsidian vault
+Note: Wiki export requires a prior `graphify extract .` (with LLM backend) — `graphify update .` alone does not generate the `.graphify_analysis.json` file needed for wiki generation. After running `graphify extract .`, you can export wiki separately or it auto-generates as part of the `/graphify-extract` command (if using the pi extension).
 graphify export svg                            # Export graph as SVG
 graphify export graphml                        # Export as GraphML (Gephi, yEd)
 graphify export neo4j                          # Export Cypher for Neo4j
@@ -77,6 +81,10 @@ graphify hook uninstall                        # Remove hooks
 
 ```bash
 graphify check-update <path>                   # Check if semantic re-extraction is pending (cron-safe)
+graphify benchmark [graph.json]               # Measure token reduction vs full-corpus read
+graphify save-result --question Q --answer A  # Save Q&A to graph memory for feedback loop
+graphify global add <graph.json> --as <tag>   # Add project to cross-repo global graph
+graphify global list                          # List repos in global graph
 ```
 
 ## Standard workflows

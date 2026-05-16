@@ -32,7 +32,8 @@ const CODE_EXTENSIONS = new Set([
   ".c", ".cc", ".cpp", ".cs", ".dart", ".ex", ".exs", ".go",
   ".java", ".jl", ".js", ".jsx", ".kt", ".kts", ".lua",
   ".m", ".mjs", ".mm", ".php", ".ps1", ".py", ".rb", ".rs",
-  ".scala", ".sv", ".swift", ".ts", ".tsx", ".v", ".vue", ".zig",
+  ".scala", ".sh", ".bash", ".json", ".groovy", ".sql", ".astro",
+  ".swift", ".f", ".F", ".f90", ".F90", ".f95", ".F95", ".sv", ".v", ".vue", ".zig",
 ]);
 
 const PI_AUTH_PATH = path.join(os.homedir(), ".pi", "agent", "auth.json");
@@ -292,7 +293,7 @@ export default function graphifyPiExtension(pi: ExtensionAPI) {
             `**Extraction:** PASS`,
             `**Wiki:** ${
               wikiResult.status === 0
-                ? "regenerated (" + wikiResult.stdout?.match(/\d+ articles/)?.at(0) || "" + ")"
+                ? "regenerated (" + (wikiResult.stdout?.match(/\d+ articles/)?.at(0) || "?") + ")"
                 : "skipped (" + (wikiResult.stderr?.slice(-200) || "unknown") + ")"
             }`,
             `**Command:** \`graphify extract . --backend openai --model "${model}"\`` + 
